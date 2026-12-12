@@ -1,0 +1,77 @@
+plugins {
+    id 'application'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+application {
+    mainClass = 'quest.Main'
+}
+
+def hostOs = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def hostArch = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+def javafxPlatform
+if (hostOs.startsWith('mac') || hostOs.startsWith('darwin')) {
+    javafxPlatform = hostArch in ['aarch64', 'arm64'] ? 'mac-aarch64' : 'mac'
+} else {
+    javafxPlatform = hostOs.startsWith('win') ? 'win' : 'linux'
+}
+def javafxRuntime = fileTree("lib/${javafxPlatform}") { include '*.jar' }
+
+dependencies {
+    implementation files('lib/log4j-api-2.25.3.jar')
+    runtimeOnly files('lib/log4j-core-2.25.3.jar')
+    compileOnly javafxRuntime
+    testImplementation files('lib/test/junit-platform-console-standalone-1.13.4.jar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.named('javadoc') {
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+    options.memberLevel = JavadocMemberLevel.PRIVATE
+    options.addBooleanOption('Werror', true)
+}
+
+tasks.named('jar') {
+    archiveFileName = 'scenario-manager.jar'
+    manifest {
+        attributes('Main-Class': application.mainClass.get())
+        attributes('Class-Path': 'lib/log4j-api-2.25.3.jar lib/log4j-core-2.25.3.jar')
+    }
+}
+
+tasks.register('runGui', JavaExec) {
+    group = 'application'
+    description = 'Запускает интерфейс JavaFX.'
+    classpath = sourceSets.main.runtimeClasspath
+    jvmArgs '--module-path', javafxRuntime.asPath, '--add-modules', 'javafx.controls'
+    mainClass = 'quest.GuiMain'
+}
+
+tasks.register('assembleRelease', Sync) {
+    group = 'distribution'
+    description = 'Собирает папку для запуска консоли и JavaFX.'
+    dependsOn tasks.named('jar'), tasks.named('javadoc'), tasks.named('test')
+    into layout.buildDirectory.dir('release')
+    from(tasks.named('jar'))
+    from('scenarios') { into 'scenarios' }
+    from('start-gui.bat', 'start-gui.sh', 'start-gui.command')
+    from('lib') {
+        into 'lib'
+        exclude 'test/**'
+    }
+    from(tasks.named('javadoc')) { into 'javadoc' }
+}

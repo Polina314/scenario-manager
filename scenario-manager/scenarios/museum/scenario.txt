@@ -1,0 +1,2 @@
+title=Ночная экскурсия
+start=hall
